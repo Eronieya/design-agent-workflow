@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-export default function BranchSelect({ value, options, onChange, placeholder = '搜索分支…' }) {
+export default function BranchSelect({ value, options, onChange, loading = false }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState(value || '')
   const [hi, setHi] = useState(0)
@@ -51,46 +51,45 @@ export default function BranchSelect({ value, options, onChange, placeholder = '
   }
 
   return (
-    <label className="base-select" ref={boxRef}>
-      <span>基线</span>
-      <div className="branch-combo">
-        <input
-          aria-label="基线分支"
-          value={query}
-          placeholder={placeholder}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setOpen(true)
-            setHi(0)
-          }}
-          onFocus={() => {
-            setOpen(true)
-            setHi(0)
-          }}
-          onBlur={() => {
-            setOpen(false)
-            setQuery(value || '')
-          }}
-          onKeyDown={onKeyDown}
-        />
-        {open && (
-          <div className="branch-menu">
-            {filtered.length === 0 && <div className="branch-none">无匹配分支</div>}
-            {filtered.map((b, i) => (
-              <button
-                type="button"
-                key={b}
-                className={`branch-opt ${i === hi ? 'hi' : ''} ${b === value ? 'sel' : ''}`}
-                onMouseEnter={() => setHi(i)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(b)}
-              >
-                {b}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </label>
+    <div className="branch-combo" ref={boxRef}>
+      <input
+        aria-label="基线分支"
+        value={loading ? '' : query}
+        placeholder={loading ? '加载分支中…' : '基线分支（可搜索）'}
+        disabled={loading}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setOpen(true)
+          setHi(0)
+        }}
+        onFocus={() => {
+          if (loading) return
+          setOpen(true)
+          setHi(0)
+        }}
+        onBlur={() => {
+          setOpen(false)
+          setQuery(value || '')
+        }}
+        onKeyDown={onKeyDown}
+      />
+      {open && !loading && (
+        <div className="branch-menu">
+          {filtered.length === 0 && <div className="branch-none">无匹配分支</div>}
+          {filtered.map((b, i) => (
+            <button
+              type="button"
+              key={b}
+              className={`branch-opt ${i === hi ? 'hi' : ''} ${b === value ? 'sel' : ''}`}
+              onMouseEnter={() => setHi(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(b)}
+            >
+              {b}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

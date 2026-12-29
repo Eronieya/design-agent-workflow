@@ -54,7 +54,7 @@ export default function NewTaskForm({ onCreated }) {
       <h3>新建组件</h3>
       <input placeholder="组件名" value={component} onChange={(e) => setComponent(e.target.value)} />
       <input placeholder="分支名" value={branch} onChange={(e) => setBranch(e.target.value)} />
-      <BranchSelect value={base} options={bases} onChange={setBase} />
+      <BranchSelect value={base} options={bases} loading={bases.length === 0} onChange={setBase} />
       <input placeholder="Figma 链接（可选）" value={figma} onChange={(e) => setFigma(e.target.value)} />
       <input placeholder="图层名称（可选）" value={layers} onChange={(e) => setLayers(e.target.value)} />
       <button disabled={busy || !branch || !component}>{busy ? '创建中…' : '创建任务'}</button>
