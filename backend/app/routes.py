@@ -90,14 +90,31 @@ async def list_branches():
     branches: list[str] = []
     repo = Path(DEFAULT_REPO).expanduser() if DEFAULT_REPO else None
     if repo and repo.exists():
-        try:
+
+        def _list() -> list[str]:
+            try:
+                subprocess.run(
+                    ["git", "-C", str(repo), "fetch", "origin", "--prune", "--quiet"],
+                    capture_output=True,
+                    text=True,
+                    env=git_env(),
+                    timeout=15,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
             out = subprocess.run(
                 ["git", "-C", str(repo), "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"],
                 capture_output=True,
                 text=True,
                 env=git_env(),
             ).stdout
-            branches = sorted({b.strip().removeprefix("origin/") for b in out.splitlines() if b.strip().startswith("origin/")} - {"HEAD"})
+            return sorted(
+                {b.strip().removeprefix("origin/") for b in out.splitlines() if b.strip().startswith("origin/")}
+                - {"HEAD"}
+            )
+
+        try:
+            branches = await asyncio.to_thread(_list)
         except OSError:
             pass
     if BASE_BRANCH not in branches:
