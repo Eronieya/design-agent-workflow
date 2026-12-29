@@ -5,9 +5,10 @@ import NewTaskForm from './components/NewTaskForm.jsx'
 import ChatLog from './components/ChatLog.jsx'
 import Composer from './components/Composer.jsx'
 import ConnectionTest from './components/ConnectionTest.jsx'
+import SetupWizard from './components/SetupWizard.jsx'
 import LogPanel from './components/LogPanel.jsx'
 
-export default function App() {
+function MainApp() {
   const [tasks, setTasks] = useState([])
   const [sel, setSel] = useState(null)
   const [detail, setDetail] = useState(null)
@@ -150,4 +151,19 @@ export default function App() {
       </main>
     </div>
   )
+}
+
+export default function App() {
+  const [configured, setConfigured] = useState(null)
+
+  useEffect(() => {
+    fetch('/api/setup/status')
+      .then((r) => r.json())
+      .then((d) => setConfigured(!!d.configured))
+      .catch(() => setConfigured(true))
+  }, [])
+
+  if (configured === null) return null
+  if (configured === false) return <SetupWizard />
+  return <MainApp />
 }

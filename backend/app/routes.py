@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import shutil
 import socket
 import subprocess
 import time
@@ -12,12 +13,11 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from . import agent
-from .config import BASE_BRANCH, DEFAULT_REPO, UPLOADS_DIR
+from . import agent, config
 from .db import db, now
 from .hub import hub
 from .prompts import render_task_prompt
-from .worktrees import ensure_worktree, git_env
+from .worktrees import ensure_worktree, git_env, reset_env_cache
 
 router = APIRouter(prefix="/api")
 START_TIME = time.time()
@@ -88,7 +88,7 @@ async def health():
 @router.get("/branches")
 async def list_branches():
     branches: list[str] = []
-    repo = Path(DEFAULT_REPO).expanduser() if DEFAULT_REPO else None
+    repo = Path(config.DEFAULT_REPO).expanduser() if config.DEFAULT_REPO else None
     if repo and repo.exists():
 
         def _list() -> list[str]:
@@ -117,9 +117,210 @@ async def list_branches():
             branches = await asyncio.to_thread(_list)
         except OSError:
             pass
-    if BASE_BRANCH not in branches:
-        branches.insert(0, BASE_BRANCH)
-    return {"default": BASE_BRANCH, "branches": branches}
+    if config.BASE_BRANCH not in branches:
+        branches.insert(0, config.BASE_BRANCH)
+    return {"default": config.BASE_BRANCH, "branches": branches}
+
+
+_LOGIN_CACHE = {"at": 0.0, "ok": False}
+_MODELS_CACHE = {"at": 0.0, "models": []}
+
+
+def _qoder_models() -> list[str]:
+    if time.time() - _MODELS_CACHE["at"] < 60:
+        return _MODELS_CACHE["models"]
+    models: list[str] = []
+    try:
+        p = subprocess.run(
+            [_resolve_qoder() or config.QODER_BIN, "--list-models"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            stdin=subprocess.DEVNULL,
+            env=git_env(),
+        )
+        models = [l.strip() for l in p.stdout.splitlines()[1:] if l.strip()]
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    _MODELS_CACHE.update(at=time.time(), models=models)
+    return models
+
+
+def _qoder_logged_in() -> bool:
+    if time.time() - _LOGIN_CACHE["at"] < 60:
+        return _LOGIN_CACHE["ok"]
+    ok = False
+    try:
+        probe = subprocess.run(
+            [_resolve_qoder() or config.QODER_BIN, "-p", "reply ok", "--output-format", "json", "--max-turns", "1"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+            env=git_env(),
+        )
+        ok = probe.returncode == 0 and "Not logged in" not in (probe.stderr or "")
+    except (OSError, subprocess.TimeoutExpired):
+        ok = False
+    _LOGIN_CACHE.update(at=time.time(), ok=ok)
+    return ok
+
+
+def _repo_ok(repo: str) -> bool:
+    p = Path(repo).expanduser()
+    if not p.is_dir():
+        return False
+    r = subprocess.run(
+        ["git", "-C", str(p), "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True, env=git_env()
+    )
+    return r.returncode == 0
+
+
+def _resolve_qoder() -> str:
+    explicit = Path(config.QODER_BIN).expanduser()
+    if os.path.sep in config.QODER_BIN and explicit.exists():
+        return str(explicit)
+    found = shutil.which(config.QODER_BIN)
+    if found:
+        return found
+    for cand in (
+        Path.home() / ".qoder/entry/qoder",
+        Path.home() / ".local/bin/qoder",
+        Path.home() / ".local/bin/qodercli",
+        Path("/opt/homebrew/bin/qoder"),
+    ):
+        if cand.exists():
+            return str(cand)
+    return ""
+
+
+def _qoder_installed() -> bool:
+    return bool(_resolve_qoder())
+
+
+@router.get("/setup/status")
+async def setup_status():
+    repo = config.DEFAULT_REPO
+    ok = bool(repo) and _repo_ok(repo)
+    cfg_exists = (config.DATA_DIR / "config.json").exists()
+    return {
+        "configured": bool(cfg_exists and ok),
+        "config_exists": cfg_exists,
+        "default_repo": repo,
+        "repo_ok": ok,
+        "use_worktree": config.USE_WORKTREE,
+        "worktrees_dir": str(config.WORKTREES_DIR),
+        "base_branch": config.BASE_BRANCH,
+        "qoder_model": config.QODER_MODEL,
+        "qoder_bin": config.QODER_BIN,
+        "qoder_installed": _qoder_installed(),
+        "ssh_passphrase_set": bool(config.SSH_KEY_PASSPHRASE),
+        "library_package": config.LIBRARY_PACKAGE,
+        "icons_package": config.ICONS_PACKAGE,
+        "docs_port": config.DOCS_PORT,
+    }
+
+
+@router.get("/setup/check")
+async def setup_check():
+    installed = _qoder_installed()
+
+    def _probe():
+        return {
+            "installed": installed,
+            "logged_in": _qoder_logged_in() if installed else False,
+            "models": _qoder_models() if installed else [],
+        }
+
+    return await asyncio.to_thread(_probe)
+
+
+@router.get("/setup/branches")
+async def setup_branches(repo: str = ""):
+    target = str(Path(repo).expanduser()) if repo else str(Path(config.DEFAULT_REPO).expanduser())
+    if not target or target == "." or not _repo_ok(target):
+        raise HTTPException(400, "路径不存在或不是 git 仓库")
+
+    def _list():
+        try:
+            subprocess.run(
+                ["git", "-C", target, "fetch", "origin", "--prune", "--quiet"],
+                capture_output=True,
+                text=True,
+                env=git_env(),
+                timeout=15,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        out = subprocess.run(
+            ["git", "-C", target, "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"],
+            capture_output=True,
+            text=True,
+            env=git_env(),
+        ).stdout
+        return sorted(
+            {b.strip().removeprefix("origin/") for b in out.splitlines() if b.strip().startswith("origin/")} - {"HEAD"}
+        )
+
+    branches = await asyncio.to_thread(_list)
+    default = config.BASE_BRANCH
+    if default not in branches:
+        branches.insert(0, default)
+    return {"default": default, "branches": branches}
+
+
+class SetupIn(BaseModel):
+    default_repo: str
+    use_worktree: bool = True
+    worktrees_dir: str = ""
+    base_branch: str = "feature/ui"
+    qoder_model: str = ""
+    ssh_passphrase: str = ""
+    library_package: str = ""
+    icons_package: str = ""
+    docs_port: int = 0
+
+
+@router.post("/setup")
+async def setup_save(body: SetupIn):
+    repo = str(Path(body.default_repo).expanduser())
+    if not _repo_ok(repo):
+        raise HTTPException(400, "路径不存在或不是 git 仓库")
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    cfg_path = config.DATA_DIR / "config.json"
+    cfg: dict = {}
+    if cfg_path.exists():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            cfg = {}
+    wt_dir = body.worktrees_dir.strip() or str(Path(repo).parent / "design-worktrees")
+    cfg.update(
+        {
+            "default_repo": repo,
+            "use_worktree": bool(body.use_worktree),
+            "worktrees_dir": wt_dir if body.use_worktree else cfg.get("worktrees_dir", wt_dir),
+            "base_branch": body.base_branch.strip() or "feature/ui",
+            "qoder_model": body.qoder_model.strip(),
+        }
+    )
+    if body.library_package.strip():
+        cfg["library_package"] = body.library_package.strip()
+    if body.icons_package.strip():
+        cfg["icons_package"] = body.icons_package.strip()
+    if body.docs_port:
+        cfg["docs_port"] = int(body.docs_port)
+    resolved = _resolve_qoder()
+    if resolved:
+        cfg["qoder_bin"] = resolved
+    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if body.ssh_passphrase:
+        pp = config.DATA_DIR / "ssh_passphrase"
+        pp.write_text(body.ssh_passphrase.strip() + "\n", encoding="utf-8")
+        pp.chmod(0o600)
+    config.reload()
+    reset_env_cache()
+    return {"ok": True}
 
 
 @router.get("/admin/overview")
@@ -215,11 +416,11 @@ async def create_task(body: TaskIn, request: Request):
     if not cid:
         raise HTTPException(400, "missing client id")
     component, branch = body.component.strip(), body.branch.strip()
-    repo_url = body.repo_url.strip() or DEFAULT_REPO
+    repo_url = body.repo_url.strip() or config.DEFAULT_REPO
     if not (component and branch):
         raise HTTPException(400, "component, branch are required")
     if not repo_url:
-        raise HTTPException(400, "repo_url is empty and DEFAULT_REPO is not set")
+        raise HTTPException(400, "repo_url is empty and config.DEFAULT_REPO is not set")
     with db() as conn:
         row = conn.execute(
             "SELECT id FROM tasks WHERE repo_url=? AND branch=? AND component=? AND client_id=?",
@@ -268,7 +469,7 @@ async def send_message(task_id: str, body: MessageIn, request: Request):
         raise HTTPException(409, "task is already running")
     for att in body.attachments:
         p = Path(att).resolve()
-        if not p.is_file() or UPLOADS_DIR.resolve() not in p.parents:
+        if not p.is_file() or config.UPLOADS_DIR.resolve() not in p.parents:
             raise HTTPException(400, f"invalid attachment: {att}")
     with db() as conn:
         conn.execute(
@@ -283,7 +484,7 @@ async def send_message(task_id: str, body: MessageIn, request: Request):
 @router.post("/tasks/{task_id}/attachments")
 async def upload_attachment(task_id: str, request: Request, file: UploadFile = File(...)):
     _task_row(task_id, _client(request))
-    folder = UPLOADS_DIR / task_id
+    folder = config.UPLOADS_DIR / task_id
     folder.mkdir(parents=True, exist_ok=True)
     name = Path(file.filename or "file").name
     dest = folder / f"{uuid.uuid4().hex[:8]}_{name}"

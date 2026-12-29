@@ -3,7 +3,7 @@ import json
 import os
 import signal
 
-from .config import AUTO_CONTINUE_MAX, MAX_TURNS, PERMISSION_MODE, QODER_APPEND_SYSTEM_PROMPT, QODER_BIN, QODER_MODEL
+from . import config
 from .db import db, now
 from .hub import hub
 from .worktrees import git_env
@@ -243,15 +243,15 @@ async def _run_agent(task: dict, prompt: str, attachments: list[str], run: Run) 
             return
 
         cmd = [
-            QODER_BIN, "-p",
+            config.QODER_BIN, "-p",
             "--output-format", "stream-json",
-            "--permission-mode", PERMISSION_MODE,
-            "--max-turns", str(MAX_TURNS),
+            "--permission-mode", config.PERMISSION_MODE,
+            "--max-turns", str(config.MAX_TURNS),
         ]
-        if QODER_MODEL:
-            cmd += ["--model", QODER_MODEL]
-        if QODER_APPEND_SYSTEM_PROMPT:
-            cmd += ["--append-system-prompt", QODER_APPEND_SYSTEM_PROMPT]
+        if config.QODER_MODEL:
+            cmd += ["--model", config.QODER_MODEL]
+        if config.QODER_APPEND_SYSTEM_PROMPT:
+            cmd += ["--append-system-prompt", config.QODER_APPEND_SYSTEM_PROMPT]
         if task.get("session_id"):
             cmd += ["--resume", task["session_id"]]
         for att in attachments:
@@ -268,7 +268,7 @@ async def _run_agent(task: dict, prompt: str, attachments: list[str], run: Run) 
                 env=git_env(),
             )
         except FileNotFoundError:
-            _finalize(task, run, None, f"qoder CLI not found: {QODER_BIN}. Install Qoder CLI or set QODER_BIN.")
+            _finalize(task, run, None, f"qoder CLI not found: {config.QODER_BIN}. Install Qoder CLI or set config.QODER_BIN.")
             return
 
         if run.stopping:
@@ -323,10 +323,10 @@ async def _run_agent(task: dict, prompt: str, attachments: list[str], run: Run) 
 
 def _maybe_auto_continue(task: dict, status: str, final: str) -> None:
     task_id = task["id"]
-    if status != "idle" or AUTO_CONTINUE_MAX <= 0 or "STATUS: NEEDS_WORK" not in (final or ""):
+    if status != "idle" or config.AUTO_CONTINUE_MAX <= 0 or "STATUS: NEEDS_WORK" not in (final or ""):
         return
     count = _auto_continues.get(task_id, 0)
-    if count >= AUTO_CONTINUE_MAX:
+    if count >= config.AUTO_CONTINUE_MAX:
         return
     _auto_continues[task_id] = count + 1
     prompt = (
@@ -337,7 +337,7 @@ def _maybe_auto_continue(task: dict, status: str, final: str) -> None:
     with db() as conn:
         conn.execute(
             "INSERT INTO messages (task_id, role, content, created_at) VALUES (?,?,?,?)",
-            (task_id, "user", f"[自动续跑 {count + 1}/{AUTO_CONTINUE_MAX}] {prompt}", now()),
+            (task_id, "user", f"[自动续跑 {count + 1}/{config.AUTO_CONTINUE_MAX}] {prompt}", now()),
         )
     resumed = _task_for_resume(task_id)
     start_run(resumed, prompt, [])

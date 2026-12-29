@@ -39,6 +39,8 @@ chmod +x setup.sh
 6. 基线分支（默认 `feature/ui`）、SSH 私钥口令（写 `data/ssh_passphrase`，600 权限）
 7. 安装前后端依赖，写 `data/config.json`（gitignore），并做一次后端配置自检
 
+免脚本方式：不跑 `setup.sh` 直接启动也可以——页面首次打开会检测未初始化，进入「首次使用 · 初始化配置」向导（检测 qoder 安装/登录、校验仓库路径并加载远端分支、选基线分支/模型、worktree 开关、可选 SSH 口令/包名），保存写入 `data/config.json` 并热加载生效，无需重启。
+
 ## 启动
 
 ```bash

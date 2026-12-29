@@ -1132,3 +1132,165 @@ body {
 .adm-log .logpanel {
   border-radius: 0;
 }
+
+/* ---------- setup wizard ---------- */
+
+.setup-page {
+  min-height: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 40px 16px;
+  background: var(--sidebar);
+}
+
+.setup-card {
+  width: 100%;
+  max-width: 620px;
+  height: fit-content;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.setup-card h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.setup-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.setup-step {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.setup-step-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.setup-field input,
+.setup-field select {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: #fff;
+  outline: none;
+}
+
+.setup-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.setup-inline input {
+  flex: 1;
+}
+
+.setup-note {
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.setup-note code {
+  background: #f0f0f0;
+  padding: 3px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+
+.setup-note.ok {
+  background: #f0fdf4;
+  color: var(--ok);
+}
+
+.setup-note.warn {
+  background: #fffdf5;
+  color: var(--warn);
+}
+
+.setup-note.bad {
+  background: #fef2f2;
+  color: var(--danger);
+}
+
+.setup-link {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  color: #0b57d0;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.setup-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.setup-check input {
+  width: auto;
+}
+
+.setup-more {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.setup-more summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.setup-more .setup-field {
+  margin-bottom: 8px;
+}
+
+.setup-save {
+  padding: 9px 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--text);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.setup-save:disabled {
+  background: #d9d9d9;
+  cursor: default;
+}

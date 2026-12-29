@@ -3,9 +3,14 @@ import re
 import subprocess
 from pathlib import Path
 
-from .config import BASE_BRANCH, DATA_DIR, REPOS_DIR, SSH_KEY_PASSPHRASE, USE_WORKTREE, WORKTREES_DIR
+from . import config
 
 _env_cache: dict | None = None
+
+
+def reset_env_cache() -> None:
+    global _env_cache
+    _env_cache = None
 
 
 def git_env() -> dict:
@@ -13,11 +18,11 @@ def git_env() -> dict:
     if _env_cache is None:
         env = os.environ.copy()
         env["GIT_TERMINAL_PROMPT"] = "0"
-        if SSH_KEY_PASSPHRASE:
-            helper = DATA_DIR / "ssh-askpass.sh"
+        if config.SSH_KEY_PASSPHRASE:
+            helper = config.DATA_DIR / "ssh-askpass.sh"
             try:
-                DATA_DIR.mkdir(parents=True, exist_ok=True)
-                escaped = SSH_KEY_PASSPHRASE.replace("'", "'\\''")
+                config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+                escaped = config.SSH_KEY_PASSPHRASE.replace("'", "'\\''")
                 helper.write_text(f"#!/bin/sh\nprintf '%s\\n' '{escaped}'\n")
                 helper.chmod(0o700)
                 env["SSH_ASKPASS"] = str(helper)
@@ -67,13 +72,13 @@ def _is_local_repo(path: Path) -> bool:
 
 
 def ensure_worktree(repo_url: str, branch: str, base_branch: str = "") -> tuple[str, str]:
-    base_name = base_branch or BASE_BRANCH
+    base_name = base_branch or config.BASE_BRANCH
     local = Path(repo_url).expanduser()
     if local.exists() and _is_local_repo(local):
         repo = local.resolve()
     else:
-        REPOS_DIR.mkdir(parents=True, exist_ok=True)
-        repo = REPOS_DIR / _repo_name(repo_url)
+        config.REPOS_DIR.mkdir(parents=True, exist_ok=True)
+        repo = config.REPOS_DIR / _repo_name(repo_url)
         if repo.exists():
             try:
                 _git(["fetch", "--all", "--prune"], cwd=repo)
@@ -81,7 +86,7 @@ def ensure_worktree(repo_url: str, branch: str, base_branch: str = "") -> tuple[
                 pass
         else:
             _git(["clone", repo_url, str(repo)])
-    if USE_WORKTREE:
+    if config.USE_WORKTREE:
         return _add_worktree(repo, branch, base_name)
     return _ensure_direct(repo, branch, base_name)
 
@@ -118,9 +123,9 @@ def _add_worktree(repo: Path, branch: str, base_name: str) -> tuple[str, str]:
     if existing and Path(existing).exists():
         return existing, "reused worktree"
 
-    path = WORKTREES_DIR / _safe_name(branch.rstrip("/").split("/")[-1])
+    path = config.WORKTREES_DIR / _safe_name(branch.rstrip("/").split("/")[-1])
     if path.exists():
-        path = WORKTREES_DIR / _safe_name(branch)
+        path = config.WORKTREES_DIR / _safe_name(branch)
     path.parent.mkdir(parents=True, exist_ok=True)
 
     if _ref_exists(repo, f"refs/heads/{branch}"):
