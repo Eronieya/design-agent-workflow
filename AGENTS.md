@@ -17,7 +17,7 @@ cat data/config.json 2>/dev/null || echo "NO_CONFIG"
 | --- | --- | --- |
 | 1 | python3 / node / npm / git | `command -v`；node 低于 20 提示升级（组件库门禁需 nvm 24.19.0，检查 `~/.nvm`）|
 | 2 | pnpm | 缺失时问用户是否 `npm install -g pnpm` |
-| 3 | ego-browser（ego lite）| 组件浏览器验收要用，缺失提示后续安装 |
+| 3 | ego-browser（ego lite）| **必需**（组件验收浏览器截图比对）；缺失则引导安装：Qoder 装 ego-browser 技能后 `sh ~/.agents/skills/ego-browser/scripts/install.sh`，完成应用 onboarding，确认 `ego-browser` 在 PATH |
 | 4 | git 身份 | `git config --global user.name/email` 未配则询问后写入 |
 | 5 | SSH 私钥 | `ls ~/.ssh/id_*`；缺私钥提示 `ssh-keygen -t ed25519` 并登记 GitLab；有口令则要口令（写 `data/ssh_passphrase`，600 权限）|
 | 6 | qoder CLI | `command -v qoder`（或 `~/.qoder/entry/qoder`、`~/.local/bin/qoder`）；没有则问是否执行 `curl -fsSL https://qoder.com/install \| bash`；用 `qoder -p "reply ok" --output-format json --max-turns 1 </dev/null` 探测登录，未登录引导 `qoder login`；`qoder --list-models` 选模型（默认 `Kimi-K3.2-Flash`）|

@@ -47,9 +47,15 @@ else
   fi
 fi
 if command -v ego-browser >/dev/null 2>&1; then
-  ok "ego-browser 已安装"
+  ok "ego-browser 已安装（ego lite）"
 else
-  warn "未检测到 ego-browser / ego lite（组件浏览器验收会用到，可稍后安装）"
+  warn "未检测到 ego-browser / ego lite —— 组件验收（浏览器截图比对）必需环境"
+  echo "      安装：在 Qoder 安装 ego-browser 技能后执行 sh ~/.agents/skills/ego-browser/scripts/install.sh"
+  echo "      然后完成 ego lite 应用首次引导（onboarding），确认 ego-browser 在 PATH"
+  EGO_SCRIPT="$HOME/.agents/skills/ego-browser/scripts/install.sh"
+  if [ -f "$EGO_SCRIPT" ] && yesno "现在运行 ego lite 安装脚本?" y; then
+    sh "$EGO_SCRIPT" || true
+  fi
 fi
 
 # ---------- 2. git 身份与 SSH key ----------

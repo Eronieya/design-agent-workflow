@@ -11,7 +11,7 @@
 - macOS，Python 3.10+（实测 3.14）、Node 24 + npm、git、pnpm（组件库仓库需要）
 - [qoder CLI](https://docs.qoder.com/cli/overview) 并已登录（`qoder login`）
 - 可访问组件库 git 仓库（SSH key，如私钥有口令需在初始化时填写）
-- 可选：ego lite（组件验收截图用）
+- ego lite（`ego-browser`，组件验收截图比对必需）：在 Qoder 安装 ego-browser 技能后执行 `sh ~/.agents/skills/ego-browser/scripts/install.sh`，完成应用首次引导
 
 ## 首次初始化（新机器）
 
@@ -31,7 +31,7 @@ chmod +x setup.sh
 
 `setup.sh` 是交互式引导，会逐项检查并帮你配好：
 
-1. 基础依赖：python3 / node（低于 20 会提示）/ npm / git；缺 pnpm 时询问是否 `npm install -g pnpm`；提示 ego-browser（ego lite）是否安装
+1. 基础依赖：python3 / node（低于 20 会提示）/ npm / git；缺 pnpm 时询问是否 `npm install -g pnpm`；ego-browser（ego lite）缺失会标记为必需并给出安装命令/询问安装
 2. git 身份（未配 user.name/email 时引导配置）与 `~/.ssh` 私钥检查
 3. qoder CLI：未安装时询问是否执行官方安装脚本；未登录时探测并引导 `qoder login`；`qoder --list-models` 校验模型选择
 4. 组件库位置：循环校验路径是否为 git 仓库，输入 git 地址可自动 clone

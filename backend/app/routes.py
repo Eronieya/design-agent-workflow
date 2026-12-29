@@ -230,6 +230,7 @@ async def setup_check():
             "installed": installed,
             "logged_in": _qoder_logged_in() if installed else False,
             "models": _qoder_models() if installed else [],
+            "ego_installed": bool(shutil.which("ego-browser")),
         }
 
     return await asyncio.to_thread(_probe)

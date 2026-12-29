@@ -32,7 +32,7 @@ export default function SetupWizard() {
         return list.includes('Kimi-K3.2-Flash') ? 'Kimi-K3.2-Flash' : list[0] || ''
       })
     } catch {
-      setQoder({ installed: false, logged_in: false, models: [] })
+      setQoder({ installed: false, logged_in: false, models: [], ego_installed: null })
     }
   }
 
@@ -107,7 +107,7 @@ export default function SetupWizard() {
         <p className="setup-sub">完成以下配置后即可开始使用，配置保存到本机 data/config.json（不会进 git）。</p>
 
         <div className="setup-step">
-          <div className="setup-step-title">1. qoder CLI</div>
+          <div className="setup-step-title">1. 运行环境</div>
           {qoder === null ? (
             <div className="setup-note">检测中…</div>
           ) : !qoder.installed ? (
@@ -123,6 +123,17 @@ export default function SetupWizard() {
           ) : (
             <div className="setup-note ok">qoder CLI 已安装并已登录</div>
           )}
+          {qoder?.ego_installed === false ? (
+            <div className="setup-note warn">
+              <span>
+                未检测到 ego lite（<code>ego-browser</code>），组件验收的浏览器截图比对必需。安装：在 Qoder 安装 ego-browser 技能后执行
+              </span>
+              <code>sh ~/.agents/skills/ego-browser/scripts/install.sh</code>
+              <span>完成 ego lite 应用首次引导后，确保 <code>ego-browser</code> 在 PATH。</span>
+            </div>
+          ) : qoder?.ego_installed ? (
+            <div className="setup-note ok">ego lite（ego-browser）已安装</div>
+          ) : null}
           <button type="button" className="setup-link" onClick={checkQoder}>
             重新检测
           </button>
