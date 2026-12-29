@@ -21,9 +21,9 @@ export default function SetupWizard() {
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState(false)
 
-  async function checkQoder() {
+  async function checkQoder(force = false) {
     try {
-      const d = await api('/api/setup/check')
+      const d = await api(`/api/setup/check${force ? '?force=1' : ''}`)
       setQoder(d)
       setModels(d.models || [])
       setModel((cur) => {
@@ -31,6 +31,9 @@ export default function SetupWizard() {
         const list = d.models || []
         return list.includes('Kimi-K3.2-Flash') ? 'Kimi-K3.2-Flash' : list[0] || ''
       })
+      if (d.logged_in === null && d.installed) {
+        setTimeout(() => checkQoder(false), 2000)
+      }
     } catch {
       setQoder({ installed: false, logged_in: false, models: [], ego_installed: null })
     }
@@ -110,6 +113,8 @@ export default function SetupWizard() {
           <div className="setup-step-title">1. 运行环境</div>
           {qoder === null ? (
             <div className="setup-note">检测中…</div>
+          ) : qoder.logged_in === null ? (
+            <div className="setup-note">qoder CLI 登录状态检测中…（首次探测可能要十几秒）</div>
           ) : !qoder.installed ? (
             <div className="setup-note bad">
               未检测到 qoder CLI。请在终端安装并登录：
@@ -134,7 +139,7 @@ export default function SetupWizard() {
           ) : qoder?.ego_installed ? (
             <div className="setup-note ok">ego lite（ego-browser）已安装</div>
           ) : null}
-          <button type="button" className="setup-link" onClick={checkQoder}>
+          <button type="button" className="setup-link" onClick={() => checkQoder(true)}>
             重新检测
           </button>
         </div>

@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import socket
+import threading
 import subprocess
 import time
 import uuid
@@ -122,7 +123,6 @@ async def list_branches():
     return {"default": config.BASE_BRANCH, "branches": branches}
 
 
-_LOGIN_CACHE = {"at": 0.0, "ok": False}
 _MODELS_CACHE = {"at": 0.0, "models": []}
 
 
@@ -146,24 +146,36 @@ def _qoder_models() -> list[str]:
     return models
 
 
-def _qoder_logged_in() -> bool:
-    if time.time() - _LOGIN_CACHE["at"] < 300:
-        return _LOGIN_CACHE["ok"]
+_LOGIN_STATE = {"at": 0.0, "ok": None, "running": False}
+
+
+def _probe_login_once() -> bool:
     ok = False
     try:
         probe = subprocess.run(
             [_resolve_qoder() or config.QODER_BIN, "-p", "reply ok", "--output-format", "json", "--max-turns", "1"],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=90,
             stdin=subprocess.DEVNULL,
             env=git_env(),
         )
         ok = probe.returncode == 0 and "Not logged in" not in (probe.stderr or "")
     except (OSError, subprocess.TimeoutExpired):
         ok = False
-    _LOGIN_CACHE.update(at=time.time(), ok=ok)
+    _LOGIN_STATE.update(at=time.time(), ok=ok, running=False)
     return ok
+
+
+def _login_status(force: bool = False):
+    if force:
+        _LOGIN_STATE.update(at=0.0, ok=None)
+    if _LOGIN_STATE["ok"] is not None and time.time() - _LOGIN_STATE["at"] < 300:
+        return _LOGIN_STATE["ok"]
+    if not _LOGIN_STATE["running"]:
+        _LOGIN_STATE["running"] = True
+        threading.Thread(target=_probe_login_once, daemon=True).start()
+    return None
 
 
 def _repo_ok(repo: str) -> bool:
@@ -222,18 +234,16 @@ async def setup_status():
 
 
 @router.get("/setup/check")
-async def setup_check():
+async def setup_check(force: bool = False):
     installed = _qoder_installed()
-
-    def _probe():
-        return {
-            "installed": installed,
-            "logged_in": _qoder_logged_in() if installed else False,
-            "models": _qoder_models() if installed else [],
-            "ego_installed": bool(shutil.which("ego-browser")),
-        }
-
-    return await asyncio.to_thread(_probe)
+    logged = _login_status(force) if installed else False
+    models = await asyncio.to_thread(_qoder_models) if installed else []
+    return {
+        "installed": installed,
+        "logged_in": logged,
+        "models": models,
+        "ego_installed": bool(shutil.which("ego-browser")),
+    }
 
 
 @router.get("/setup/branches")
