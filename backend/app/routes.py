@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import socket
+import subprocess
 import time
 import uuid
 from datetime import datetime, timezone
@@ -12,11 +13,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from . import agent
-from .config import DEFAULT_REPO, UPLOADS_DIR
+from .config import BASE_BRANCH, DEFAULT_REPO, UPLOADS_DIR
 from .db import db, now
 from .hub import hub
 from .prompts import render_task_prompt
-from .worktrees import ensure_worktree
+from .worktrees import ensure_worktree, git_env
 
 router = APIRouter(prefix="/api")
 START_TIME = time.time()
@@ -32,6 +33,7 @@ class TaskIn(BaseModel):
     component: str
     branch: str
     repo_url: str = ""
+    base_branch: str = ""
     figma_link: str = ""
     layers_name: str = ""
 
@@ -81,6 +83,26 @@ async def health():
     except OSError:
         pass
     return {"ok": True, "lan_ip": lan_ip}
+
+
+@router.get("/branches")
+async def list_branches():
+    branches: list[str] = []
+    repo = Path(DEFAULT_REPO).expanduser() if DEFAULT_REPO else None
+    if repo and repo.exists():
+        try:
+            out = subprocess.run(
+                ["git", "-C", str(repo), "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"],
+                capture_output=True,
+                text=True,
+                env=git_env(),
+            ).stdout
+            branches = sorted({b.strip().removeprefix("origin/") for b in out.splitlines() if b.strip().startswith("origin/")} - {"HEAD"})
+        except OSError:
+            pass
+    if BASE_BRANCH not in branches:
+        branches.insert(0, BASE_BRANCH)
+    return {"default": BASE_BRANCH, "branches": branches}
 
 
 @router.get("/admin/overview")
@@ -189,7 +211,9 @@ async def create_task(body: TaskIn, request: Request):
     if row:
         return _task_payload(row["id"])
     try:
-        worktree, origin = await asyncio.to_thread(ensure_worktree, repo_url, branch)
+        worktree, origin = await asyncio.to_thread(
+            ensure_worktree, repo_url, branch, body.base_branch.strip()
+        )
     except Exception as e:
         raise HTTPException(400, str(e))
     figma, layers = body.figma_link.strip(), body.layers_name.strip()

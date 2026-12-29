@@ -66,7 +66,8 @@ def _is_local_repo(path: Path) -> bool:
     return (path / ".git").exists() or ((path / "HEAD").is_file() and (path / "objects").is_dir())
 
 
-def ensure_worktree(repo_url: str, branch: str) -> tuple[str, str]:
+def ensure_worktree(repo_url: str, branch: str, base_branch: str = "") -> tuple[str, str]:
+    base_name = base_branch or BASE_BRANCH
     local = Path(repo_url).expanduser()
     if local.exists() and _is_local_repo(local):
         repo = local.resolve()
@@ -81,38 +82,38 @@ def ensure_worktree(repo_url: str, branch: str) -> tuple[str, str]:
         else:
             _git(["clone", repo_url, str(repo)])
     if USE_WORKTREE:
-        return _add_worktree(repo, branch)
-    return _ensure_direct(repo, branch)
+        return _add_worktree(repo, branch, base_name)
+    return _ensure_direct(repo, branch, base_name)
 
 
-def _ensure_direct(repo: Path, branch: str) -> tuple[str, str]:
+def _ensure_direct(repo: Path, branch: str, base_name: str) -> tuple[str, str]:
     if _ref_exists(repo, f"refs/heads/{branch}"):
         origin = "existing local branch"
     elif _ref_exists(repo, f"refs/remotes/origin/{branch}"):
         _git(["branch", branch, f"origin/{branch}"], cwd=repo)
         origin = "existing remote branch"
     else:
-        _fetch_base(repo)
-        base = f"refs/remotes/origin/{BASE_BRANCH}"
+        _fetch_base(repo, base_name)
+        base = f"refs/remotes/origin/{base_name}"
         if not _ref_exists(repo, base):
-            raise RuntimeError(f"origin/{BASE_BRANCH} not found")
+            raise RuntimeError(f"origin/{base_name} not found")
         _git(["branch", branch, base], cwd=repo)
-        origin = f"new branch from {BASE_BRANCH}"
+        origin = f"new branch from {base_name}"
     cur = _git(["branch", "--show-current"], cwd=repo)
     if cur != branch:
         _git(["checkout", branch], cwd=repo)
     return str(repo), f"direct repo · {origin}"
 
 
-def _fetch_base(repo: Path) -> None:
+def _fetch_base(repo: Path, base_name: str) -> None:
     try:
-        _git(["fetch", "origin", BASE_BRANCH], cwd=repo)
+        _git(["fetch", "origin", base_name], cwd=repo)
     except RuntimeError:
-        if not _ref_exists(repo, f"refs/remotes/origin/{BASE_BRANCH}"):
+        if not _ref_exists(repo, f"refs/remotes/origin/{base_name}"):
             raise
 
 
-def _add_worktree(repo: Path, branch: str) -> tuple[str, str]:
+def _add_worktree(repo: Path, branch: str, base_name: str) -> tuple[str, str]:
     existing = _find_worktree(repo, branch)
     if existing and Path(existing).exists():
         return existing, "reused worktree"
@@ -129,9 +130,9 @@ def _add_worktree(repo: Path, branch: str) -> tuple[str, str]:
         _git(["worktree", "add", "-b", branch, str(path), f"origin/{branch}"], cwd=repo)
         return str(path), "existing remote branch"
 
-    _fetch_base(repo)
-    base = f"refs/remotes/origin/{BASE_BRANCH}"
+    _fetch_base(repo, base_name)
+    base = f"refs/remotes/origin/{base_name}"
     if not _ref_exists(repo, base):
-        raise RuntimeError(f"origin/{BASE_BRANCH} not found")
+        raise RuntimeError(f"origin/{base_name} not found")
     _git(["worktree", "add", "-b", branch, str(path), base], cwd=repo)
-    return str(path), f"new branch from {BASE_BRANCH}"
+    return str(path), f"new branch from {base_name}"
