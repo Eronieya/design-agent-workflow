@@ -1,0 +1,137 @@
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from .config import BASE_BRANCH, DATA_DIR, REPOS_DIR, SSH_KEY_PASSPHRASE, USE_WORKTREE, WORKTREES_DIR
+
+_env_cache: dict | None = None
+
+
+def git_env() -> dict:
+    global _env_cache
+    if _env_cache is None:
+        env = os.environ.copy()
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        if SSH_KEY_PASSPHRASE:
+            helper = DATA_DIR / "ssh-askpass.sh"
+            try:
+                DATA_DIR.mkdir(parents=True, exist_ok=True)
+                escaped = SSH_KEY_PASSPHRASE.replace("'", "'\\''")
+                helper.write_text(f"#!/bin/sh\nprintf '%s\\n' '{escaped}'\n")
+                helper.chmod(0o700)
+                env["SSH_ASKPASS"] = str(helper)
+                env["SSH_ASKPASS_REQUIRE"] = "force"
+                env.setdefault("DISPLAY", ":0")
+            except OSError:
+                pass
+        _env_cache = env
+    return _env_cache
+
+
+def _git(args: list[str], cwd: Path | None = None) -> str:
+    p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=git_env())
+    if p.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {(p.stderr or p.stdout).strip()}")
+    return p.stdout.strip()
+
+
+def _ref_exists(repo: Path, ref: str) -> bool:
+    return subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", ref],
+        capture_output=True,
+        env=git_env(),
+    ).returncode == 0
+
+
+def _safe_name(name: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]", "-", name) or "x"
+
+
+def _repo_name(url: str) -> str:
+    return _safe_name(url.rstrip("/").split("/")[-1].removesuffix(".git"))
+
+
+def _find_worktree(repo: Path, branch: str) -> str | None:
+    path = None
+    for line in _git(["worktree", "list", "--porcelain"], cwd=repo).splitlines():
+        if line.startswith("worktree "):
+            path = line[len("worktree "):]
+        elif line == f"branch refs/heads/{branch}":
+            return path
+    return None
+
+
+def _is_local_repo(path: Path) -> bool:
+    return (path / ".git").exists() or ((path / "HEAD").is_file() and (path / "objects").is_dir())
+
+
+def ensure_worktree(repo_url: str, branch: str) -> tuple[str, str]:
+    local = Path(repo_url).expanduser()
+    if local.exists() and _is_local_repo(local):
+        repo = local.resolve()
+    else:
+        REPOS_DIR.mkdir(parents=True, exist_ok=True)
+        repo = REPOS_DIR / _repo_name(repo_url)
+        if repo.exists():
+            try:
+                _git(["fetch", "--all", "--prune"], cwd=repo)
+            except RuntimeError:
+                pass
+        else:
+            _git(["clone", repo_url, str(repo)])
+    if USE_WORKTREE:
+        return _add_worktree(repo, branch)
+    return _ensure_direct(repo, branch)
+
+
+def _ensure_direct(repo: Path, branch: str) -> tuple[str, str]:
+    if _ref_exists(repo, f"refs/heads/{branch}"):
+        origin = "existing local branch"
+    elif _ref_exists(repo, f"refs/remotes/origin/{branch}"):
+        _git(["branch", branch, f"origin/{branch}"], cwd=repo)
+        origin = "existing remote branch"
+    else:
+        _fetch_base(repo)
+        base = f"refs/remotes/origin/{BASE_BRANCH}"
+        if not _ref_exists(repo, base):
+            raise RuntimeError(f"origin/{BASE_BRANCH} not found")
+        _git(["branch", branch, base], cwd=repo)
+        origin = f"new branch from {BASE_BRANCH}"
+    cur = _git(["branch", "--show-current"], cwd=repo)
+    if cur != branch:
+        _git(["checkout", branch], cwd=repo)
+    return str(repo), f"direct repo · {origin}"
+
+
+def _fetch_base(repo: Path) -> None:
+    try:
+        _git(["fetch", "origin", BASE_BRANCH], cwd=repo)
+    except RuntimeError:
+        if not _ref_exists(repo, f"refs/remotes/origin/{BASE_BRANCH}"):
+            raise
+
+
+def _add_worktree(repo: Path, branch: str) -> tuple[str, str]:
+    existing = _find_worktree(repo, branch)
+    if existing and Path(existing).exists():
+        return existing, "reused worktree"
+
+    path = WORKTREES_DIR / _safe_name(branch.rstrip("/").split("/")[-1])
+    if path.exists():
+        path = WORKTREES_DIR / _safe_name(branch)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    if _ref_exists(repo, f"refs/heads/{branch}"):
+        _git(["worktree", "add", str(path), branch], cwd=repo)
+        return str(path), "existing local branch"
+    if _ref_exists(repo, f"refs/remotes/origin/{branch}"):
+        _git(["worktree", "add", "-b", branch, str(path), f"origin/{branch}"], cwd=repo)
+        return str(path), "existing remote branch"
+
+    _fetch_base(repo)
+    base = f"refs/remotes/origin/{BASE_BRANCH}"
+    if not _ref_exists(repo, base):
+        raise RuntimeError(f"origin/{BASE_BRANCH} not found")
+    _git(["worktree", "add", "-b", branch, str(path), base], cwd=repo)
+    return str(path), f"new branch from {BASE_BRANCH}"
