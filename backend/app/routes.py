@@ -147,7 +147,7 @@ def _qoder_models() -> list[str]:
 
 
 def _qoder_logged_in() -> bool:
-    if time.time() - _LOGIN_CACHE["at"] < 60:
+    if time.time() - _LOGIN_CACHE["at"] < 300:
         return _LOGIN_CACHE["ok"]
     ok = False
     try:
@@ -155,7 +155,7 @@ def _qoder_logged_in() -> bool:
             [_resolve_qoder() or config.QODER_BIN, "-p", "reply ok", "--output-format", "json", "--max-turns", "1"],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=60,
             stdin=subprocess.DEVNULL,
             env=git_env(),
         )
