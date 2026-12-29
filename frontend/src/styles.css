@@ -87,15 +87,25 @@ body {
 
 .base-select {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   font-size: 12px;
   color: var(--muted);
 }
 
-.base-select select {
+.base-select > span {
+  padding-top: 8px;
+  flex-shrink: 0;
+}
+
+.branch-combo {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+
+.branch-combo input {
+  width: 100%;
   padding: 7px 10px;
   border: 1px solid #d9d9d9;
   border-radius: 8px;
@@ -103,6 +113,52 @@ body {
   font-size: 13px;
   background: #fff;
   outline: none;
+}
+
+.branch-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  padding: 4px;
+}
+
+.branch-opt {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.branch-opt.hi,
+.branch-opt:hover {
+  background: var(--hover);
+}
+
+.branch-opt.sel {
+  font-weight: 600;
+  color: #2563eb;
+}
+
+.branch-none {
+  padding: 8px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .new-task button {

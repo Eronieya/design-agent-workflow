@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import BranchSelect from './BranchSelect.jsx'
 
 export default function NewTaskForm({ onCreated }) {
   const [branch, setBranch] = useState('')
@@ -53,22 +54,7 @@ export default function NewTaskForm({ onCreated }) {
       <h3>新建组件</h3>
       <input placeholder="组件名" value={component} onChange={(e) => setComponent(e.target.value)} />
       <input placeholder="分支名" value={branch} onChange={(e) => setBranch(e.target.value)} />
-      <label className="base-select">
-        <span>基线</span>
-        <select
-          aria-label="基线分支"
-          value={base}
-          onChange={(e) => setBase(e.target.value)}
-          disabled={bases.length === 0}
-        >
-          {bases.length === 0 && <option value={base}>{base || '加载分支中…'}</option>}
-          {bases.map((b) => (
-            <option key={b} value={b}>
-              {b}
-            </option>
-          ))}
-        </select>
-      </label>
+      <BranchSelect value={base} options={bases} onChange={setBase} />
       <input placeholder="Figma 链接（可选）" value={figma} onChange={(e) => setFigma(e.target.value)} />
       <input placeholder="图层名称（可选）" value={layers} onChange={(e) => setLayers(e.target.value)} />
       <button disabled={busy || !branch || !component}>{busy ? '创建中…' : '创建任务'}</button>
