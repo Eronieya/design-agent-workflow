@@ -17,6 +17,8 @@ def git_env() -> dict:
     global _env_cache
     if _env_cache is None:
         env = os.environ.copy()
+        # qoder CLI 1.2.x 见到该标记会按已移除的旧 SDK worker 会话启动并直接报 sdk_worker_removed
+        env.pop("QODER_AGENT_SDK_ENTRYPOINT", None)
         env["GIT_TERMINAL_PROMPT"] = "0"
         if config.SSH_KEY_PASSPHRASE:
             helper = config.DATA_DIR / "ssh-askpass.sh"
