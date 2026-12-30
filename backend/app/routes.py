@@ -48,6 +48,16 @@ def _client(request: Request) -> str:
     return (request.headers.get("x-client-id") or request.query_params.get("client_id") or "").strip()
 
 
+def _check_capacity(task: dict) -> None:
+    busy = agent.worktree_busy(task["worktree"], exclude_task=task["id"])
+    if busy:
+        raise HTTPException(409, "该 worktree 正在运行其他任务，请稍后再试")
+    if len(agent.runs) >= config.MAX_CONCURRENT_RUNS:
+        raise HTTPException(
+            409, f"当前已有 {len(agent.runs)} 个任务运行中（上限 {config.MAX_CONCURRENT_RUNS}），请稍后再试"
+        )
+
+
 def _task_row(task_id: str, cid: str | None = None) -> dict:
     with db() as conn:
         row = conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
@@ -478,6 +488,7 @@ async def send_message(task_id: str, body: MessageIn, request: Request):
     task = _task_row(task_id, _client(request))
     if agent.is_running(task_id):
         raise HTTPException(409, "task is already running")
+    _check_capacity(task)
     for att in body.attachments:
         p = Path(att).resolve()
         if not p.is_file() or config.UPLOADS_DIR.resolve() not in p.parents:

@@ -46,7 +46,7 @@ def _ssh_passphrase() -> str:
 def reload() -> None:
     global _CFG
     global DEFAULT_REPO, WORKTREES_DIR, USE_WORKTREE, QODER_BIN, QODER_MODEL, PERMISSION_MODE
-    global MAX_TURNS, AUTO_CONTINUE_MAX, BASE_BRANCH, LIBRARY_PACKAGE, ICONS_PACKAGE, DOCS_PORT
+    global MAX_TURNS, AUTO_CONTINUE_MAX, MAX_CONCURRENT_RUNS, STAGE_MAX_RETRIES, BASE_BRANCH, LIBRARY_PACKAGE, ICONS_PACKAGE, DOCS_PORT
     global SSH_KEY_PASSPHRASE, QODER_APPEND_SYSTEM_PROMPT
 
     _CFG = _load_cfg()
@@ -58,6 +58,8 @@ def reload() -> None:
     PERMISSION_MODE = _get("permission_mode", "QODER_PERMISSION_MODE", "bypass_permissions")
     MAX_TURNS = _get("max_turns", "QODER_MAX_TURNS", 300, int)
     AUTO_CONTINUE_MAX = _get("auto_continue_max", "AUTO_CONTINUE_MAX", 2, int)
+    MAX_CONCURRENT_RUNS = _get("max_concurrent_runs", "MAX_CONCURRENT_RUNS", 2, int)
+    STAGE_MAX_RETRIES = _get("stage_max_retries", "STAGE_MAX_RETRIES", 2, int)
     BASE_BRANCH = _get("base_branch", "BASE_BRANCH", "feature/ui")
     LIBRARY_PACKAGE = _get("library_package", "LIBRARY_PACKAGE", "@your-org/design")
     ICONS_PACKAGE = _get("icons_package", "ICONS_PACKAGE", "@your-org/web-icons")

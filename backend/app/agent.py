@@ -15,6 +15,7 @@ class Run:
         self.stopping = False
         self.started_at = now()
         self.run_no = 1
+        self.worktree = ""
         self.session_id: str | None = None
         self.assistant_text = ""
         self.deltas = ""
@@ -35,6 +36,13 @@ def is_running(task_id: str) -> bool:
     return task_id in runs
 
 
+def worktree_busy(worktree: str, exclude_task: str | None = None) -> str | None:
+    for tid, run in runs.items():
+        if tid != exclude_task and worktree and run.worktree == worktree:
+            return tid
+    return None
+
+
 def start_run(task: dict, prompt: str, attachments: list[str]) -> None:
     with db() as conn:
         row = conn.execute(
@@ -43,6 +51,7 @@ def start_run(task: dict, prompt: str, attachments: list[str]) -> None:
         next_run = row[0] if row and row[0] else 1
     run = Run()
     run.run_no = int(next_run)
+    run.worktree = task.get("worktree", "")
     runs[task["id"]] = run
     asyncio.create_task(_run_agent(task, prompt, attachments, run))
 
