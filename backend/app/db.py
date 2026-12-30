@@ -70,6 +70,29 @@ def init_db() -> None:
             conn.execute("ALTER TABLE tasks ADD COLUMN run_started_at TEXT")
         if "run_finished_at" not in cols:
             conn.execute("ALTER TABLE tasks ADD COLUMN run_finished_at TEXT")
+        if "pipeline" not in cols:
+            conn.execute("ALTER TABLE tasks ADD COLUMN pipeline INTEGER NOT NULL DEFAULT 0")
+        if "stage" not in cols:
+            conn.execute("ALTER TABLE tasks ADD COLUMN stage TEXT NOT NULL DEFAULT ''")
+        if "stage_retries" not in cols:
+            conn.execute("ALTER TABLE tasks ADD COLUMN stage_retries INTEGER NOT NULL DEFAULT 0")
+        mcols = [r[1] for r in conn.execute("PRAGMA table_info(messages)")]
+        if "stage" not in mcols:
+            conn.execute("ALTER TABLE messages ADD COLUMN stage TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS task_stages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL,
+                stage TEXT NOT NULL,
+                attempt INTEGER NOT NULL DEFAULT 1,
+                status TEXT NOT NULL DEFAULT 'running',
+                run_no INTEGER,
+                session_id TEXT,
+                started_at TEXT NOT NULL,
+                finished_at TEXT,
+                report TEXT
+            )"""
+        )
         rows = conn.execute(
             """SELECT m.task_id, m.content FROM messages m
                JOIN tasks t ON t.id = m.task_id

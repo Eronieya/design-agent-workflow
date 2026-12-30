@@ -22,3 +22,14 @@ export function originLabel(s) {
     }[s] || s
   )
 }
+
+export function stageLabel(s) {
+  return (
+    {
+      implement: '实现中',
+      verify: '验收中',
+      done: '已完成',
+      failed: '失败',
+    }[s] || s || ''
+  )
+}

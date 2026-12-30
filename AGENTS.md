@@ -61,6 +61,8 @@ cd frontend && npm run dev
 - 事件流全部落库（`events` 表带 `run_no`、`ts`）；客户端 SSE 只回放自己当前 run 最近 400 条，admin SSE 回放全部历史
 - 任务/聊天按浏览器 `client_id`（localStorage UUID，请求头 `X-Client-Id`，SSE 用 `?client_id=`）隔离；admin 接口按 Host=localhost 限制
 - 最终答复带 `STATUS: COMPLETE` / `STATUS: NEEDS_WORK`；`NEEDS_WORK` 时后端自动续跑（`AUTO_CONTINUE_MAX` 默认 2）
+- 阶段流水线（tasks.pipeline=1，仅新建填了 Figma+图层的任务）：实现（原 session）→ 验收（独立 session、`backend/prompts/verify-stage.md` 只读、git status 校验）→ 验收失败回炉实现（`stage_max_retries` 默认 2）；阶段记录 `task_stages`，`tasks.stage` = implement/verify/done/failed；手动消息重置回实现
+- 并发：同 worktree 互斥 + `MAX_CONCURRENT_RUNS` 默认 2，超限 409
 - 内置 prompt 模板在 `backend/prompts/component-authoring.md`（变量 componentName/figmaLink/layersName + packageName/iconsPackage/docsPort 来自配置）；项目技能在 `skills/caveman`、`skills/ponytail`
 - Agent 操作范围：只改本仓库与组件库 worktree 相关，不操作用户本机其它目录/配置/进程
 - 不自动 git commit / push，除非用户明确要求

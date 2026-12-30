@@ -87,6 +87,13 @@ cd frontend && npm run dev
 - 事件：流式事件落库（保留全部历史 run，带 `run_no` 与时间戳）；`stop` 杀进程组（SIGTERM，5s 后 SIGKILL）；后端退出时终止所有子进程
 - 自动续跑：最终答复结尾带 `STATUS: NEEDS_WORK` 时自动续跑（同 session，最多 `AUTO_CONTINUE_MAX` 次）；`STATUS: COMPLETE` 为完成标记
 - 权限模式默认 `bypass_permissions`（全自动开发+提交需要，仅可信环境使用）
+- 阶段流水线（仅新建时填了 Figma 链接 + 图层的任务自动启用）：`实现 → 验收`
+  - 实现阶段：内置 component-authoring prompt + 任务原 session；`STATUS: COMPLETE`（或无标记）→ 进入验收；`NEEDS_WORK` → 自动续跑实现（最多 `AUTO_CONTINUE_MAX` 次）
+  - 验收阶段：**独立新 session**，`backend/prompts/verify-stage.md` 只读验收（跑门禁 + ego lite 截图比对），阶段结束后后端校验 `git status` 无改动，违规判失败
+  - 验收 `COMPLETE` → 任务完成；`NEEDS_WORK` 或缺标记 → 自动回炉实现阶段（附验收报告）再重验，最多 `STAGE_MAX_RETRIES` 次，超限任务标 `error`
+  - 阶段记录在 `task_stages` 表（stage/attempt/status/run_no/session_id/起止/报告摘要），任务页显示阶段徽章，对话答复卡片标注「实现 · 第 N 次答复 / 验收 · 第 N 次答复」，日志按阶段分隔
+  - 流水线中手动发消息 = 追加输入，重置回实现阶段（跑完再自动验收）
+- 并发控制：同一 worktree/分支同时只允许一个 run（否则 409）；全局并发上限 `MAX_CONCURRENT_RUNS` 默认 2（超限 409）
 
 ## 配置
 
@@ -106,6 +113,8 @@ cd frontend && npm run dev
 | `permission_mode` | `QODER_PERMISSION_MODE` | `bypass_permissions` | 权限模式 |
 | `max_turns` | `QODER_MAX_TURNS` | `300` | 单次运行最大轮数（按 tool_use 轮计） |
 | `auto_continue_max` | `AUTO_CONTINUE_MAX` | `2` | `NEEDS_WORK` 自动续跑最多次数 |
+| `max_concurrent_runs` | `MAX_CONCURRENT_RUNS` | `2` | 全局同时运行上限，超限 409 |
+| `stage_max_retries` | `STAGE_MAX_RETRIES` | `2` | 验收失败回炉实现的最多次数 |
 | `ssh_passphrase`（或 `data/ssh_passphrase` 文件） | `SSH_KEY_PASSPHRASE` | 空 | git SSH 私钥口令 |
 | — | `QODER_APPEND_SYSTEM_PROMPT` | 内置技能说明 | 追加 system prompt（默认加载项目内 caveman/ponytail） |
 

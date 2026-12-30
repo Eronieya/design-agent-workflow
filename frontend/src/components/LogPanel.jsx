@@ -96,11 +96,14 @@ export default function LogPanel({ events }) {
     const d = ev.line
     const sid = d && typeof d === 'object' ? d.session_id || d.sessionId : null
     const rn = ev.run_no
-    const key = `${rn ?? ''}|${sid ?? ''}`
+    const st = ev.stage || ''
+    const key = `${rn ?? ''}|${sid ?? ''}|${st}`
     if ((rn != null || sid) && key !== lastKey) {
+      const stText = st === 'implement' ? '实现' : st === 'verify' ? '验收' : st
       rows.push(
         <div className="session-sep" key={`s${i}`}>
-          第 {rn ?? '?'} 次运行{sid ? ` · 会话 ${sid}` : ''}
+          第 {rn ?? '?'} 次运行{stText ? ` · ${stText}` : ''}
+          {sid ? ` · 会话 ${sid}` : ''}
         </div>,
       )
       lastKey = key

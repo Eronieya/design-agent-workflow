@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, clientId } from './api.js'
-import { originLabel, statusLabel } from './labels.js'
+import { originLabel, stageLabel, statusLabel } from './labels.js'
 import NewTaskForm from './components/NewTaskForm.jsx'
 import ChatLog from './components/ChatLog.jsx'
 import Composer from './components/Composer.jsx'
@@ -116,6 +116,7 @@ function MainApp() {
                 <div className="title">{task.component}</div>
                 <div className="meta">
                   <span className={`status ${status}`}>{statusLabel(status)}</span>
+                  {task.pipeline ? <span className={`stage-pill ${task.stage || ''}`}>{stageLabel(task.stage)}</span> : null}
                   <span>分支：{task.branch}</span>
                   <span>来源：{originLabel(task.branch_origin)}</span>
                   <span>会话：{task.session_id || '-'}</span>

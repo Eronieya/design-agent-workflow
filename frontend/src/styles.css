@@ -1294,3 +1294,27 @@ body {
   background: #d9d9d9;
   cursor: default;
 }
+
+.stage-pill {
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.stage-pill.done {
+  background: #dcfce7;
+  color: var(--ok);
+}
+
+.stage-pill.failed {
+  background: #fee2e2;
+  color: var(--danger);
+}
+
+.stage-pill.verify {
+  background: #fef3c7;
+  color: var(--warn);
+}

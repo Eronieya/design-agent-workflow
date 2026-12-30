@@ -78,7 +78,7 @@ def _task_payload(task_id: str) -> dict:
     task = _task_row(task_id)
     with db() as conn:
         msgs = [dict(r) for r in conn.execute(
-            "SELECT id, role, content, created_at FROM messages WHERE task_id=? AND hidden=0 ORDER BY id", (task_id,)
+            "SELECT id, role, content, stage, created_at FROM messages WHERE task_id=? AND hidden=0 ORDER BY id", (task_id,)
         )]
     return {"task": task, "messages": msgs}
 
@@ -350,7 +350,7 @@ async def admin_overview(request: Request):
     with db() as conn:
         tasks = [dict(r) for r in conn.execute(
             """SELECT id, component, branch, worktree, branch_origin, status, session_id, client_id,
-                      created_at, run_started_at, run_finished_at FROM tasks"""
+                      created_at, run_started_at, run_finished_at, pipeline, stage, stage_retries FROM tasks"""
         )]
         ev_rows = conn.execute("SELECT task_id, COUNT(*) c, MAX(created_at) last FROM events GROUP BY task_id").fetchall()
         msg_rows = conn.execute("SELECT task_id, MAX(created_at) last FROM messages GROUP BY task_id").fetchall()
@@ -386,6 +386,9 @@ async def admin_overview(request: Request):
             "event_count": ec,
             "last_event_at": elast,
             "last_message_at": msg_map.get(t["id"]),
+            "pipeline": bool(t["pipeline"]),
+            "stage": t["stage"],
+            "stage_retries": t["stage_retries"],
             "watchers": len(hub.subs.get(t["id"], ())),
             "run": {
                 "pid": run.proc.pid if run and run.proc else None,
@@ -456,21 +459,32 @@ async def create_task(body: TaskIn, request: Request):
     except Exception as e:
         raise HTTPException(400, str(e))
     figma, layers = body.figma_link.strip(), body.layers_name.strip()
+    pipeline = 1 if (figma and layers) else 0
+    if pipeline:
+        busy = agent.worktree_busy(worktree)
+        if busy:
+            raise HTTPException(409, "该 worktree 正在运行其他任务，请稍后再试")
+        if len(agent.runs) >= config.MAX_CONCURRENT_RUNS:
+            raise HTTPException(
+                409, f"当前已有 {len(agent.runs)} 个任务运行中（上限 {config.MAX_CONCURRENT_RUNS}），请稍后再试"
+            )
     task_id = uuid.uuid4().hex[:12]
+    stage = "implement" if pipeline else ""
     with db() as conn:
         conn.execute(
             """INSERT INTO tasks (id, component, repo_url, branch, worktree, branch_origin,
-               figma_link, layers_name, client_id, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-            (task_id, component, repo_url, branch, worktree, origin, figma, layers, cid, "idle", now()),
+               figma_link, layers_name, client_id, pipeline, stage, status, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (task_id, component, repo_url, branch, worktree, origin, figma, layers, cid, pipeline, stage, "idle", now()),
         )
-    if figma and layers:
+    if pipeline:
         prompt = render_task_prompt(component, figma, layers)
         with db() as conn:
             conn.execute(
                 "INSERT INTO messages (task_id, role, content, hidden, created_at) VALUES (?,?,?,?,?)",
                 (task_id, "user", prompt, 1, now()),
             )
-        agent.start_run(_task_row(task_id), prompt, [])
+        agent.start_run(_task_row(task_id), prompt, [], stage="implement")
     return _task_payload(task_id)
 
 
@@ -499,7 +513,12 @@ async def send_message(task_id: str, body: MessageIn, request: Request):
             (task_id, "user", content, now()),
         )
     agent.reset_auto_continue(task_id)
-    agent.start_run(task, content, body.attachments)
+    stage = ""
+    if task.get("pipeline"):
+        stage = "implement"
+        with db() as conn:
+            conn.execute("UPDATE tasks SET stage='implement', stage_retries=0 WHERE id=?", (task_id,))
+    agent.start_run(task, content, body.attachments, stage=stage)
     return {"ok": True}
 
 

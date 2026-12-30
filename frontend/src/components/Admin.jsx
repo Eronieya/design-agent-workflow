@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { statusLabel } from '../labels.js'
+import { stageLabel, statusLabel } from '../labels.js'
 import LogPanel from './LogPanel.jsx'
 
 function fmtSec(n) {
@@ -116,6 +116,7 @@ export default function Admin() {
         <thead>
           <tr>
             <th>状态</th>
+            <th>阶段</th>
             <th>耗时</th>
             <th>组件</th>
             <th>分支</th>
@@ -140,6 +141,11 @@ export default function Admin() {
                 <span className={`status ${t.status}`}>
                   {t.run ? statusLabel(t.run.stopping ? 'stopping' : 'running') : statusLabel(t.status)}
                 </span>
+              </td>
+              <td>
+                {t.pipeline
+                  ? `${stageLabel(t.stage)}${t.stage_retries ? ` · 回炉${t.stage_retries}` : ''}`
+                  : '-'}
               </td>
               <td>{t.duration_sec != null ? fmtSec(t.duration_sec) : '-'}</td>
               <td>{t.component}</td>
@@ -186,7 +192,7 @@ export default function Admin() {
           ))}
           {data.tasks.length === 0 && (
             <tr>
-              <td colSpan={12} className="adm-none">
+              <td colSpan={13} className="adm-none">
                 暂无任务
               </td>
             </tr>

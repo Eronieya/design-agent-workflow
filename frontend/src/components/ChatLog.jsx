@@ -59,12 +59,14 @@ export default function ChatLog({ task, messages, events, historyEvents = [] }) 
   const visible = messages.filter((m) => !(m.role === 'user' && m.content.startsWith('# 任务\n根据设计稿')))
   const hasInit = task && (task.figma_link || task.layers_name)
   let lastAssistantIdx = -1
-  let assistantSeq = 0
+  const stageSeq = {}
   const assistantOrder = {}
   visible.forEach((m, i) => {
     if (m.role === 'assistant') {
       lastAssistantIdx = i
-      assistantOrder[i] = ++assistantSeq
+      const st = m.stage || ''
+      stageSeq[st] = (stageSeq[st] || 0) + 1
+      assistantOrder[i] = { seq: stageSeq[st], stage: st }
     }
   })
 
@@ -107,7 +109,14 @@ export default function ChatLog({ task, messages, events, historyEvents = [] }) 
             const card = (
               <div className={`final-answer ${cls}`}>
                 <div className="final-head">
-                  <span>第 {assistantOrder[idx]} 次答复</span>
+                  <span>
+                    {assistantOrder[idx].stage === 'verify'
+                      ? '验收 · '
+                      : assistantOrder[idx].stage === 'implement'
+                        ? '实现 · '
+                        : ''}
+                    第 {assistantOrder[idx].seq} 次答复
+                  </span>
                   <span className={`final-badge ${cls}`}>{label}</span>
                 </div>
                 <Markdown>{body}</Markdown>
