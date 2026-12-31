@@ -354,16 +354,75 @@ async def admin_overview(request: Request):
         )]
         ev_rows = conn.execute("SELECT task_id, COUNT(*) c, MAX(created_at) last FROM events GROUP BY task_id").fetchall()
         msg_rows = conn.execute("SELECT task_id, MAX(created_at) last FROM messages GROUP BY task_id").fetchall()
+        stage_rows = conn.execute(
+            "SELECT task_id, stage, attempt, status, started_at, finished_at FROM task_stages ORDER BY id"
+        ).fetchall()
+        run_rows = conn.execute(
+            "SELECT task_id, run_no, MIN(created_at) s, MAX(created_at) e FROM events GROUP BY task_id, run_no"
+        ).fetchall()
     ev_map = {r["task_id"]: (r["c"], r["last"]) for r in ev_rows}
     msg_map = {r["task_id"]: r["last"] for r in msg_rows}
-    now_iso = now()
+    stage_map: dict[str, list[dict]] = {}
+    for r in stage_rows:
+        stage_map.setdefault(r["task_id"], []).append(dict(r))
+    run_map: dict[str, list[tuple]] = {}
+    for r in run_rows:
+        run_map.setdefault(r["task_id"], []).append((r["run_no"], r["s"], r["e"]))
 
-    def _dur(t: dict, run) -> float | None:
+    def _parse(iso):
+        try:
+            return datetime.fromisoformat(iso) if iso else None
+        except (ValueError, TypeError):
+            return None
+
+    def _stage_durs(rows: list[dict], active: bool) -> list[dict]:
+        nowdt = datetime.now(timezone.utc)
+        out = []
+        for r in rows:
+            a = _parse(r["started_at"])
+            if not a:
+                continue
+            b = nowdt if (active and r["status"] == "running") else (_parse(r["finished_at"]) or a)
+            out.append({
+                "stage": r["stage"],
+                "attempt": r["attempt"],
+                "status": r["status"],
+                "duration_sec": max(0.0, (b - a).total_seconds()),
+            })
+        return out
+
+    def _dur(t: dict, run, stage_durs: list[dict], run_segs: list[tuple]) -> float | None:
+        if stage_durs:
+            return sum(s["duration_sec"] for s in stage_durs)
+        nowdt = datetime.now(timezone.utc)
+        if run_segs:
+            active_no = getattr(run, "run_no", None) if run is not None else None
+            segs = []
+            seen_active = False
+            for run_no, s_iso, e_iso in run_segs:
+                a, b = _parse(s_iso), _parse(e_iso)
+                if not a or not b:
+                    continue
+                if active_no is not None and run_no == active_no:
+                    b = max(b, nowdt)
+                    seen_active = True
+                segs.append(max(0.0, (b - a).total_seconds()))
+            if run is not None and not seen_active:
+                a = _parse(run.started_at)
+                if a:
+                    segs.append(max(0.0, (nowdt - a).total_seconds()))
+            if segs:
+                return sum(segs)
         try:
             if not t.get("run_started_at"):
                 return None
             a = datetime.fromisoformat(t["run_started_at"])
-            b = datetime.now(timezone.utc) if run else datetime.fromisoformat(t["run_finished_at"])
+            if run:
+                b = nowdt
+            elif t.get("run_finished_at"):
+                b = datetime.fromisoformat(t["run_finished_at"])
+            else:
+                return None
             return max(0.0, (b - a).total_seconds())
         except (ValueError, TypeError):
             return None
@@ -372,6 +431,8 @@ async def admin_overview(request: Request):
     for t in tasks:
         run = agent.runs.get(t["id"])
         ec, elast = ev_map.get(t["id"], (0, None))
+        sdurs = _stage_durs(stage_map.get(t["id"], []), run is not None)
+        rsegs = run_map.get(t["id"], [])
         out.append({
             "id": t["id"],
             "component": t["component"],
@@ -382,7 +443,8 @@ async def admin_overview(request: Request):
             "session": (t["session_id"] or "")[:8],
             "client": (t["client_id"] or "")[:8],
             "created_at": t["created_at"],
-            "duration_sec": _dur(t, run),
+            "duration_sec": _dur(t, run, sdurs, rsegs),
+            "stages": sdurs,
             "event_count": ec,
             "last_event_at": elast,
             "last_message_at": msg_map.get(t["id"]),

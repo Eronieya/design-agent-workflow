@@ -3,11 +3,12 @@ import { stageLabel, statusLabel } from '../labels.js'
 import LogPanel from './LogPanel.jsx'
 
 function fmtSec(n) {
-  if (n == null) return '-'
+  if (n == null || !Number.isFinite(n)) return '-'
   const h = Math.floor(n / 3600)
   const m = Math.floor((n % 3600) / 60)
   const s = Math.floor(n % 60)
-  return [h ? `${h}h` : '', m ? `${m}m` : '', `${s}s`].filter(Boolean).join(' ')
+  const parts = [h ? `${h}h` : '', m ? `${m}m` : '', `${s}s`].filter(Boolean)
+  return parts.length ? parts.join(' ') : '0s'
 }
 
 function fmtTime(iso) {
@@ -142,7 +143,15 @@ export default function Admin() {
                   {t.run ? statusLabel(t.run.stopping ? 'stopping' : 'running') : statusLabel(t.status)}
                 </span>
               </td>
-              <td>
+              <td
+                title={
+                  t.stages?.length
+                    ? t.stages
+                        .map((s) => `${stageLabel(s.stage)}${s.attempt > 1 ? `#${s.attempt}` : ''} ${fmtSec(s.duration_sec)}`)
+                        .join(' / ')
+                    : undefined
+                }
+              >
                 {t.pipeline
                   ? `${stageLabel(t.stage)}${t.stage_retries ? ` · 回炉${t.stage_retries}` : ''}`
                   : '-'}
